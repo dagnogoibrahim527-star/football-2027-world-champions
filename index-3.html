@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#102b46">
+<title>Sensei Mahjong</title>
+<style>
+:root{--bg:#102b46;--panel:#183b5c;--gold:#ffd36a;--tile:#fff4d6;--ink:#18304a}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#24577b,#102b46 65%);font-family:system-ui,Arial,sans-serif;color:white;text-align:center;padding:10px 8px 22px}
+main{width:min(720px,100%);margin:auto}
+h1{margin:5px 0 3px;font-size:clamp(23px,5.5vw,34px);color:var(--gold)}
+.sub{margin:0 0 10px;color:#d9e9f5;font-size:14px}
+.stats{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:9px 0}
+.stat{background:var(--panel);border:1px solid #ffffff25;border-radius:10px;padding:6px 10px;min-width:88px;font-size:13px}
+.stat b{display:block;color:var(--gold);font-size:17px}
+#message{min-height:24px;margin:7px 0;color:#fff0bf;font-weight:650;font-size:13px}
+#board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px auto;max-width:520px;width:100%;padding:0 2px}
+.tile{min-height:clamp(48px,12vw,68px);aspect-ratio:1.12;border:0;border-radius:10px;background:linear-gradient(145deg,#fff9e8,#f1dcae);color:var(--ink);box-shadow:0 3px 0 #b58e50,0 5px 10px #0004;font-size:clamp(20px,6vw,32px);font-weight:700;display:grid;place-items:center;cursor:pointer;touch-action:manipulation;transition:transform .12s,opacity .2s;padding:2px}
+.tile:active{transform:translateY(3px)}
+.tile.hidden{background:linear-gradient(145deg,#2e7194,#174565);color:#f9d777;box-shadow:0 3px 0 #0a2c45}
+.tile.matched{visibility:hidden;pointer-events:none}
+.tile:disabled{cursor:default}
+.actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px}
+button.action{border:0;border-radius:10px;padding:9px 12px;background:var(--gold);color:#27364a;font-weight:800;font-size:14px}
+button.action.secondary{background:#dceaf5}
+.note{font-size:12px;color:#c6d9e8;margin-top:10px;line-height:1.4}
+@media(min-width:500px){#board{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.tile{min-height:64px;max-height:82px;font-size:30px}}
+</style>
+</head>
+<body>
+<main>
+<h1>🀄 Sensei Mahjong</h1>
+<p class="sub">Trouve les deux tuiles qui portent le même dessin !</p>
+<div class="stats">
+ <div class="stat">Niveau<b id="level">1</b></div>
+ <div class="stat">Paires trouvées<b id="pairs">0 / 3</b></div>
+ <div class="stat">Coups<b id="moves">0</b></div>
+</div>
+<div id="message" role="status">Niveau 1 : trouve les 3 paires.</div>
+<section id="board" aria-label="Plateau de tuiles"></section>
+<div class="actions">
+ <button class="action" id="restart">Recommencer le niveau</button>
+ <button class="action secondary" id="newgame">Nouvelle partie</button>
+</div>
+<p class="note">Chaque niveau contient des paires garanties. Le nombre de tuiles augmente de 6 à chaque niveau : 6, 12, 18, 24… sans limite de niveaux.</p>
+</main>
+<script>
+(() => {
+ const faces = ["🐼","🐯","🦁","🐸","🐵","🐧","🦊","🐨","🐙","🦄","🐢","🦋","🍉","🍓","🍍","🍒","🍀","🌸","⭐","🌙","☀️","🔥","💎","🎁","⚽","🏆","🎯","🚀","🎵","❤️","🌈","🍋","🥑","🍇","🍑","🐬","🦉","🐝","🦖","🐳"];
+ const board = document.getElementById("board");
+ const levelEl = document.getElementById("level");
+ const pairsEl = document.getElementById("pairs");
+ const movesEl = document.getElementById("moves");
+ const message = document.getElementById("message");
+ let level = 1, tiles = [], selected = [], locked = false, moves = 0, matchedPairs = 0;
+ const shuffle = a => { for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+ function pairCount(){ return 3 * level; } // Niveau 1 = 6 tuiles, puis +6 tuiles par niveau
+ function startLevel(){
+   const count = pairCount();
+   const chosen = [];
+   for(let i=0;i<count;i++) chosen.push(faces[i % faces.length]);
+   tiles = shuffle([...chosen,...chosen].map((face,id)=>({id,face,open:false,matched:false})));
+   selected=[]; locked=false; moves=0; matchedPairs=0;
+   render();
+   message.textContent = `Niveau ${level} : trouve les ${count} paires (${count*2} tuiles).`;
+ }
+ function render(){
+   levelEl.textContent=level;
+   pairsEl.textContent=`${matchedPairs} / ${pairCount()}`;
+   movesEl.textContent=moves;
+   board.innerHTML="";
+   const cols = window.innerWidth < 500 ? Math.min(5, Math.max(3, Math.ceil(Math.sqrt(tiles.length * 1.35)))) : Math.min(8, Math.max(5, Math.ceil(Math.sqrt(tiles.length * 1.35))));
+   board.style.gridTemplateColumns = `repeat(${cols}, minmax(0,1fr))`;
+   tiles.forEach(tile=>{
+     const b=document.createElement("button");
+     b.className="tile"+(!tile.open&&!tile.matched?" hidden":"")+(tile.matched?" matched":"");
+     b.type="button"; b.disabled=tile.matched || locked || tile.open;
+     b.textContent=tile.matched?"":(tile.open?tile.face:"❔");
+     b.setAttribute("aria-label",tile.open?`Tuile ${tile.face}`:"Tuile cachée");
+     b.addEventListener("click",()=>flip(tile.id));
+     board.appendChild(b);
+   });
+ }
+ function flip(id){
+   if(locked) return;
+   const tile=tiles.find(t=>t.id===id);
+   if(!tile || tile.open || tile.matched) return;
+   tile.open=true; selected.push(tile); render();
+   if(selected.length===2){
+     moves++; movesEl.textContent=moves;
+     const [a,b]=selected;
+     if(a.face===b.face){
+       a.matched=b.matched=true; matchedPairs++; selected=[];
+       render();
+       if(matchedPairs===pairCount()){
+         message.textContent="Bravo ! Toutes les paires sont trouvées 🎉";
+         locked=true;
+         setTimeout(()=>{level++;startLevel();},1100);
+       } else message.textContent="Bien joué ! Ces deux tuiles sont identiques.";
+     } else {
+       locked=true; message.textContent="Ce ne sont pas les mêmes. Réessaie !";
+       setTimeout(()=>{a.open=false;b.open=false;selected=[];locked=false;render();},850);
+     }
+   }
+ }
+ document.getElementById("restart").addEventListener("click",startLevel);
+ document.getElementById("newgame").addEventListener("click",()=>{level=1;startLevel();});
+ window.addEventListener("resize",()=>{if(tiles.length)render();});
+ startLevel();
+})();
+</script>
+</body>
+</html>
